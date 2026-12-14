@@ -8,27 +8,38 @@ defmodule Airbrakex.Application do
   is reached are dropped, so a slow or unreachable Airbrake can never build up
   a backlog.
 
-  The default is deliberately small: notices use hackney's shared default
-  connection pool, and a hung Airbrake must not be able to occupy most of it.
+  Logger notices use their own hackney pool (`notice_pool/0`), sized to the same
+  cap. A hung Airbrake therefore cannot occupy the service's default pool, and
+  a service outage that fills the default pool cannot keep the resulting errors
+  from reaching Airbrake.
   """
 
   use Application
 
   @default_max_concurrent_notices 10
+  @notice_pool :airbrakex
 
   @impl true
   def start(_type, _args) do
     Airbrakex.DroppedNotices.init()
+    max_notices = max_concurrent_notices()
 
-    # Children stop in reverse order, so NoticeDrain runs before the task
-    # supervisor kills whatever is still in flight.
+    # Children stop in reverse order: NoticeDrain runs before the task
+    # supervisor kills whatever is still in flight, and the pool outlives both.
     children = [
-      {Task.Supervisor, name: Airbrakex.TaskSupervisor, max_children: max_concurrent_notices()},
+      :hackney_pool.child_spec(@notice_pool, max_connections: max_notices),
+      {Task.Supervisor, name: Airbrakex.TaskSupervisor, max_children: max_notices},
       Airbrakex.NoticeDrain
     ]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: Airbrakex.Supervisor)
   end
+
+  @doc """
+  Name of the hackney pool used for logger notices.
+  """
+  @spec notice_pool() :: atom()
+  def notice_pool, do: @notice_pool
 
   @doc """
   Waits up to `timeout_ms` for in-flight logger notices to finish.

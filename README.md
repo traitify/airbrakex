@@ -111,8 +111,11 @@ Dropped notices are counted. `Airbrakex.dropped_notices/0` returns the number
 dropped since the application started; export it as a metric to see when
 Airbrake is under-reporting.
 
-Notices use hackney's shared default connection pool, so keep
-`max_concurrent_notices` well below that pool's size.
+Logger notices use their own hackney connection pool (`:airbrakex`), sized to
+`max_concurrent_notices`, so they neither take connections from the service's
+default pool nor wait behind the service's own requests when that pool is full.
+Setting a `hackney:` key in `http_options` replaces this and puts notices back
+on whichever pool you name (or the default pool).
 
 Logger notices use a 1 second connect and receive timeout.
 `Airbrakex.notify/2` and `Airbrakex.Plug`, which send in the caller's process,

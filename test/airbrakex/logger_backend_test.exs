@@ -196,6 +196,21 @@ defmodule Airbrakex.LoggerBackendTest do
     :gen_tcp.close(listen)
   end
 
+  test "notices use their own hackney pool, sized to max_concurrent_notices", %{bypass: bypass} do
+    pool = Airbrakex.Application.notice_pool()
+    default_before = :hackney_pool.count(:default)
+
+    Bypass.expect_once(bypass, fn conn -> Plug.Conn.resp(conn, 201, "") end)
+
+    LoggerBackend.handle_event(error_event("pooled"), @state)
+    wait_for_notices()
+
+    assert :hackney_pool.max_connections(pool) == Airbrakex.Application.max_concurrent_notices()
+    # The kept-alive connection was returned to the notice pool, not the default one.
+    assert :hackney_pool.count(pool) == 1
+    assert :hackney_pool.count(:default) == default_before
+  end
+
   test "an invalid notice_deadline falls back to the default" do
     default = LoggerBackend.notice_deadline()
 

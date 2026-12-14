@@ -15,8 +15,14 @@ defmodule Airbrakex.LoggerBackend do
   alias Airbrakex.{DroppedNotices, LoggerParser, Notifier}
 
   # Tighter than the Notifier defaults: a notice task holds one of a small
-  # number of slots. `config :airbrakex, :http_options` still overrides these.
-  @http_options [timeout: 1_000, recv_timeout: 1_000]
+  # number of slots. Notices also use their own hackney pool, so they neither
+  # wait behind nor starve the service's own requests on the default pool.
+  # `config :airbrakex, :http_options` still overrides these.
+  @http_options [
+    timeout: 1_000,
+    recv_timeout: 1_000,
+    hackney: [pool: Airbrakex.Application.notice_pool()]
+  ]
   # Covers one notice at the 1s connect + 1s receive timeouts above.
   @flush_timeout_ms 2_000
   @default_notice_deadline_ms 5_000
